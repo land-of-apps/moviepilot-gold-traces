@@ -1,0 +1,34 @@
+.idea/
+*.c
+*.so
+*.pyd
+build/
+cython_cache/
+dist/
+nginx/
+test.py
+safety_report.txt
+app/helper/sites.py
+app/helper/*.so
+app/helper/*.pyd
+app/helper/*.bin
+app/plugins/**
+!app/plugins/__init__.py
+config/cookies/**
+config/user.db*
+config/sites/**
+config/logs/
+config/temp/
+config/cache/
+*.pyc
+*.log
+.vscode
+venv
+
+# Pylint
+pylint-report.json
+.pylint.d/
+# AppMap recordings and derived data, and the virtualenv
+tmp/appmap/
+.appmap/
+.venv/

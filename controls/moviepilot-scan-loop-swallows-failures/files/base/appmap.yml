@@ -1,0 +1,31 @@
+# AppMap recording configuration. See https://appmap.io/docs/reference/appmap-python.html
+name: MoviePilot
+language: python
+appmap_dir: tmp/appmap
+packages:
+  # The application, recorded in full: the monitor, the processing chains, the
+  # modules (file manager, storages), the database layer and the helpers.
+  - path: app
+    exclude:
+      # Logging plumbing: formatter, caller lookup and the level methods run on
+      # every log line and decide nothing.
+      - log
+      # The file name parser (MetaVideo, MetaAnime, tokens, release groups) is a
+      # self-contained unit covered by tests/test_metainfo.py and
+      # tests/test_release_group.py. It runs dozens of small steps per file name.
+      # MetaInfoPath in app.core.metainfo stays in the recording as the entry.
+      - core.meta
+      - utils.tokens
+      # Settings property accessors (CONFIG_PATH, TEMP_PATH, PROXY, ...).
+      - core.config
+  # The job scheduler that runs the polling monitor. Shallow: the calls the
+  # application makes into it are recorded, its internals are not.
+  - dist: apscheduler
+    shallow: true
+
+# Labels on the functions a review should interpret without reading the source.
+labels:
+  # Monitor.init schedules the remote polling jobs.
+  job.create: app.monitor.Monitor.init
+  # Monitor.polling_observer is the job the scheduler runs for each remote storage.
+  job.perform: app.monitor.Monitor.polling_observer

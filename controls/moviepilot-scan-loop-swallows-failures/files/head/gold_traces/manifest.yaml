@@ -1,0 +1,112 @@
+# Gold-traces manifest — gold_traces/manifest.yaml (managed by the appmap-gold-traces skill).
+#
+# One file describes the whole gold set for this project: HOW to record (commands)
+# and WHAT to record (entries). Paths are NOT configured — they are derived from the
+# layout: the record/appmap commands run from this file's parent directory (the
+# repository root), and recordings are read from where appmap.yml puts them
+# (tmp/appmap).
+
+schema_version: 2
+
+commands:
+  # The project's own test runner (docs/development-setup.md says "pytest"). The
+  # engine detects the virtualenv at .venv and runs
+  #   .venv/bin/appmap-python .venv/bin/pytest <tests> -q
+  # Both tools are named by path because appmap-python finds its command on PATH
+  # and does not add the virtualenv to it. Run `plan` to see the exact command.
+  # pytest.ini supplies the fixed temp directory and disables the cache plugin.
+  framework: pytest
+  args: -q
+
+  # Extra environment for the record command.
+  record_env:
+    # Capture parameters and return values on every recorded function, not only
+    # labeled ones. Values are sanitized before a baseline is committed.
+    APPMAP_DISPLAY_PARAMS: "true"
+    # Monitor.compare_snapshots lists added files from a set difference, so the
+    # order in which two new files are handled follows string hashing, which
+    # Python randomizes per process. A fixed seed makes the recordings repeatable.
+    PYTHONHASHSEED: "0"
+
+# The curated recordings that form the behavior baseline. Each entry:
+#   feature      functional area name (used to group entries)
+#   test_file    the test file, relative to the repository root
+#   test_name    the pytest node id after the file (test_x, or TestY::test_z)
+#   appmap_path  recording path relative to tmp/appmap, from the engine's `discover`
+#   summary      short human context for what the trace demonstrates
+entries:
+  # Polling scan (Monitor.polling_observer): the job the scheduler runs for each
+  # remote storage. Driven here with the local storage over a temporary directory,
+  # because the snapshot code is shared and the remote clients need credentials.
+  - feature: monitor-polling
+    test_file: tests/test_monitor.py
+    test_name: test_first_poll_builds_baseline_without_handling_existing_files
+    appmap_path: pytest/test_first_poll_builds_baseline_without_handling_existing_files.appmap.json
+    summary: No snapshot file yet. The scan snapshots the directory, saves the baseline and hands nothing to the transfer chain.
+  - feature: monitor-polling
+    test_file: tests/test_monitor.py
+    test_name: test_second_poll_hands_new_file_to_transfer
+    appmap_path: pytest/test_second_poll_hands_new_file_to_transfer.appmap.json
+    summary: Happy path. A file that appears after the baseline is compared, handed to TransferChain.do_transfer (history lookups in SQLite) and the snapshot is saved.
+  - feature: monitor-polling
+    test_file: tests/test_monitor.py
+    test_name: test_poll_with_unreadable_snapshot_file_rebuilds_baseline
+    appmap_path: pytest/test_poll_with_unreadable_snapshot_file_rebuilds_baseline.appmap.json
+    summary: Negative case. A zero byte snapshot file fails to parse inside load_snapshot; the scan rebuilds the baseline and handles nothing. Same functions as the first-poll entry, differs inside load_snapshot (exception).
+  - feature: monitor-polling
+    test_file: tests/test_monitor.py
+    test_name: test_file_arriving_in_directory_that_was_empty_at_baseline
+    appmap_path: pytest/test_file_arriving_in_directory_that_was_empty_at_baseline.appmap.json
+    summary: Negative case. Baseline of an empty directory, then a file arrives. Drives the branch that decides whether a saved snapshot with no files counts as a baseline. Same functions as the first-poll entry, differs in which branch runs.
+  - feature: monitor-polling
+    test_file: tests/test_monitor.py
+    test_name: test_poll_continues_after_one_file_fails
+    appmap_path: pytest/test_poll_continues_after_one_file_fails.appmap.json
+    summary: Negative case. Two new files, handling the first raises inside __handle_file. The scan goes on to the second and saves the snapshot with all files.
+  # Local storage: watchdog events reach the same file handler.
+  - feature: monitor-local-events
+    test_file: tests/test_monitor.py
+    test_name: test_local_created_event_hands_file_to_transfer
+    appmap_path: pytest/test_local_created_event_hands_file_to_transfer.appmap.json
+    summary: A watchdog created event goes through FileMonitorHandler.on_created and Monitor.event_handler to the transfer chain.
+  # Transfer chain: what the monitor hands files to. Recognition is answered by a
+  # test double (the real one asks TheMovieDb), the rest runs against the local
+  # disk and SQLite.
+  - feature: transfer
+    test_file: tests/test_transfer.py
+    test_name: test_recognized_movie_is_copied_into_library_and_recorded
+    appmap_path: pytest/test_recognized_movie_is_copied_into_library_and_recorded.appmap.json
+    summary: A recognized movie is renamed, copied into the library directory and a success row is inserted into transferhistory.
+  - feature: transfer
+    test_file: tests/test_transfer.py
+    test_name: test_unrecognized_file_is_recorded_as_failed_and_left_alone
+    appmap_path: pytest/test_unrecognized_file_is_recorded_as_failed_and_left_alone.appmap.json
+    summary: Negative case. Recognition finds nothing; a failure row goes into transferhistory, a message row into message, and the file stays where it is.
+  # Added after the drift review of pull request 4534 (stage 5).
+  - feature: monitor-polling
+    test_file: tests/test_monitor.py
+    test_name: test_idle_poll_then_new_file
+    appmap_path: pytest/test_idle_poll_then_new_file.appmap.json
+    summary: Four scans in a row. A file fails during scan 2, scan 3 finds nothing changed and saves an empty baseline, scan 4 sees a new file. Same functions as the second-poll entry, differs in which branches run after the idle scan and in whether the failed file is handed over again.
+  # Forced full scan and snapshot reset. Nothing in the application calls these
+  # two methods at this revision, so the tests call them directly.
+  - feature: monitor-full-scan
+    test_file: tests/test_monitor_full_scan.py
+    test_name: test_force_full_scan_hands_every_existing_file_to_transfer
+    appmap_path: pytest/test_force_full_scan_hands_every_existing_file_to_transfer.appmap.json
+    summary: Happy path. Every existing file is handed to TransferChain.do_transfer and the snapshot is saved.
+  - feature: monitor-full-scan
+    test_file: tests/test_monitor_full_scan.py
+    test_name: test_force_full_scan_with_one_failing_file
+    appmap_path: pytest/test_force_full_scan_with_one_failing_file.appmap.json
+    summary: Negative case. Handling the first of two files raises inside the loop. Shows what the method returns, what save_snapshot receives, and whether a later poll hands the failed file over again.
+  - feature: monitor-full-scan
+    test_file: tests/test_monitor_full_scan.py
+    test_name: test_force_full_scan_of_unknown_storage_returns_false
+    appmap_path: pytest/test_force_full_scan_of_unknown_storage_returns_false.appmap.json
+    summary: Negative case. The storage cannot be snapshotted, the method returns False and saves nothing.
+  - feature: monitor-full-scan
+    test_file: tests/test_monitor_full_scan.py
+    test_name: test_reset_snapshot_removes_the_saved_baseline
+    appmap_path: pytest/test_reset_snapshot_removes_the_saved_baseline.appmap.json
+    summary: reset_snapshot deletes the saved baseline, twice in a row without error, and the next poll starts over as a first snapshot.
