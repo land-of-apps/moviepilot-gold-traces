@@ -1,0 +1,36 @@
+{
+ "title": "What goes wrong on HEAD",
+ "steps": [
+  {
+   "title": "A full scan runs over a download folder",
+   "sub": "force_full_scan"
+  },
+  {
+   "title": "One file fails to transfer",
+   "sub": "RuntimeError inside do_transfer",
+   "tone": "bad"
+  },
+  {
+   "title": "The error is caught and logged inside the file handler",
+   "sub": "The loop counts it as processed: \"processed N of N\"",
+   "tone": "bad"
+  },
+  {
+   "title": "The snapshot is saved with that file in it",
+   "sub": "The next scan thinks it was handled"
+  }
+ ],
+ "looks": {
+  "title": "What the scan reports",
+  "value": "Batch complete",
+  "sub": "Files processed, snapshot saved",
+  "tone": "good"
+ },
+ "actual": {
+  "title": "Actual outcome",
+  "value": "File never retried",
+  "sub": "It sits outside the library, unnoticed",
+  "tone": "bad"
+ },
+ "caption": "From the recorded tests on HEAD 25a481df (PR 4534). force_full_scan is new in this PR, so both diagrams are from HEAD: every file succeeds, then one file fails."
+}

@@ -1,0 +1,93 @@
+{
+ "summary": "MoviePilot manages a media library and moves new downloads into it. PR 4534 added a 'full scan' that hands every file in a folder to the transfer step. Each file's handler catches and logs its own errors, so the loop counts every file as processed, logs \"processed N of N\", saves the snapshot and returns success. A file that failed is now recorded as already seen, so it is never retried. **Resiliency, data loss, other I/O.** Control case: HEAD introduced the defect.",
+ "flow": {
+  "title": "What goes wrong on HEAD",
+  "steps": [
+   {
+    "title": "A full scan runs over a download folder",
+    "sub": "force_full_scan"
+   },
+   {
+    "title": "One file fails to transfer",
+    "sub": "RuntimeError inside do_transfer",
+    "tone": "bad"
+   },
+   {
+    "title": "The error is caught and logged inside the file handler",
+    "sub": "The loop counts it as processed: \"processed N of N\"",
+    "tone": "bad"
+   },
+   {
+    "title": "The snapshot is saved with that file in it",
+    "sub": "The next scan thinks it was handled"
+   }
+  ],
+  "looks": {
+   "title": "What the scan reports",
+   "value": "Batch complete",
+   "sub": "Files processed, snapshot saved",
+   "tone": "good"
+  },
+  "actual": {
+   "title": "Actual outcome",
+   "value": "File never retried",
+   "sub": "It sits outside the library, unnoticed",
+   "tone": "bad"
+  },
+  "caption": "From the recorded tests on HEAD 25a481df (PR 4534). force_full_scan is new in this PR, so both diagrams are from HEAD: every file succeeds, then one file fails."
+ },
+ "diagrams": [
+  {
+   "name": "sequence-all-ok",
+   "trace": "files/head/gold_traces/baseline/appmaps/pytest/test_force_full_scan_hands_every_existing_file_to_transfer.appmap.json",
+   "caption": "**Every file transfers** (HEAD `25a481df`): both files go through `do_transfer`, then the snapshot is saved.",
+   "notes": {
+    "keep": [
+     "force_full_scan#1",
+     "do_transfer#1",
+     "do_transfer#2",
+     "save_snapshot#1"
+    ],
+    "title": "All files succeed (HEAD 25a481df)",
+    "subtitle": "Each file is transferred, then the snapshot is saved.",
+    "pageTitle": "All files succeed (HEAD 25a481df)",
+    "setup": false,
+    "notes": [
+     {
+      "end": "save_snapshot#1",
+      "kind": "ok",
+      "lines": [
+       "Snapshot saved"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "sequence-one-fails",
+   "trace": "files/head/gold_traces/baseline/appmaps/pytest/test_force_full_scan_with_one_failing_file.appmap.json",
+   "caption": "**One file fails** (HEAD `25a481df`): the second `do_transfer` raises `RuntimeError`; the loop swallows it and still saves the snapshot, so the failed file is marked as seen.",
+   "notes": {
+    "keep": [
+     "force_full_scan#1",
+     "do_transfer#1",
+     "do_transfer#2",
+     "save_snapshot#1"
+    ],
+    "title": "One file fails (HEAD 25a481df)",
+    "subtitle": "The failure is swallowed and the snapshot is saved anyway.",
+    "pageTitle": "One file fails (HEAD 25a481df)",
+    "setup": false,
+    "notes": [
+     {
+      "end": "save_snapshot#1",
+      "kind": "error",
+      "lines": [
+       "Failed file saved as seen: never retried"
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

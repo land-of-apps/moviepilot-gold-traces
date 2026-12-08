@@ -1,6 +1,37 @@
 # MoviePilot: a scan loop that swallows failures and reports the batch complete
 
-    track          control, known defect, HEAD introduced it; replayed as if reviewing the PR
+<!-- cover:start -->
+## At a glance
+
+MoviePilot manages a media library and moves new downloads into it. PR 4534 added a 'full scan' that hands every file in a folder to the transfer step. Each file's handler catches and logs its own errors, so the loop counts every file as processed, logs "processed N of N", saves the snapshot and returns success. A file that failed is now recorded as already seen, so it is never retried. **Resiliency, data loss, other I/O.** Control case: HEAD introduced the defect.
+
+![What goes wrong](diagrams/issue-flow.svg)
+
+## What the recordings show
+
+Every call, query and exception below is from the AppMap recordings committed in this folder. The boxes quote the source line behind each step. Drawn with the `appmap-diagram` skill from getappmap/skills; the notes behind them are in [`diagrams/`](diagrams/), so they can be drawn again.
+
+**Every file transfers** (HEAD `25a481df`): both files go through `do_transfer`, then the snapshot is saved.
+
+![sequence-all-ok](diagrams/sequence-all-ok.png)
+
+**One file fails** (HEAD `25a481df`): the second `do_transfer` raises `RuntimeError`; the loop swallows it and still saves the snapshot, so the failed file is marked as seen.
+
+![sequence-one-fails](diagrams/sequence-one-fails.png)
+
+## Reproduce it
+
+```sh
+./reproduce.sh            # rebuild both commits and compare the committed recordings
+RECORD=1 ./reproduce.sh   # also re-run the tests and re-record
+```
+
+Full requirements and steps: [Reproduce the review](#reproduce-the-review).
+
+---
+<!-- cover:end -->
+
+track          control, known defect, HEAD introduced it; replayed as if reviewing the PR
     upstream       jxxghp/MoviePilot
     what it is     A media library manager. It watches download directories, recognizes
                    the films and shows that land there, and files them into a library.
